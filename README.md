@@ -1,167 +1,82 @@
-# 📱 Yas Sénégal — Chatbot Service Clientèle
+# Assistant service clientèle — Yas Sénégal
 
-🚀 **Application en ligne** : [yas-chat.streamlit.app](https://yas-chat.streamlit.app/)
-💻 **Code source** : [github.com/magi22/yas_chat](https://github.com/magi22/yas_chat)
+Un assistant conversationnel qui répond aux questions des clients d'un opérateur télécom (forfaits, recharge, activation de SIM, agences), uniquement à partir d'une base de connaissances vérifiable.
 
-Chatbot de service clientèle pour **Yas Sénégal** construit avec **LangChain** + **Gemini API** + **SQLite** + **Streamlit**.
+> Projet réalisé autour du service clientèle de Yas Sénégal. Ce n'est pas un produit officiel de l'opérateur.
 
-## 🏗️ Architecture
+![Interface de l'assistant](docs/interface.png)
 
-```
-Question utilisateur
-   ↓
-Classification de l'intention (LangChain + Gemini)
-   ↓
-Recherche dans SQLite (faq / offres / agences / procédures)
-   ↓
-Construction d'un contexte court
-   ↓
-Génération de réponse (Gemini API)
-   ↓
-Réponse finale — ou refus si hors contexte
-```
+Démo : [yas-chat.streamlit.app](https://yas-chat.streamlit.app/) (hébergée sur Streamlit Community Cloud ; si l'application est en veille, un bouton permet de la réveiller).
 
-## 📁 Structure du projet
+## Ce que fait l'assistant
 
-```
-yas_chatbot/
-├── app.py              ← Interface Streamlit
-├── init_db.py          ← Création de la base SQLite
-├── requirements.txt    ← Dépendances Python
-├── .env.example        ← Template de configuration
-├── .gitignore
-├── .python-version     ← Python 3.11
-├── README.md
-├── data/
-│   ├── faq.csv         ← Questions fréquentes
-│   ├── offres.csv      ← Forfaits Yas
-│   ├── agences.csv     ← Agences Yas au Sénégal
-│   └── procedures.csv  ← Démarches clients
-└── src/
-    ├── config.py       ← Chargement des variables d'environnement
-    ├── prompts.py      ← Prompts du classificateur et du générateur
-    ├── database.py     ← Recherche dans SQLite
-    └── chains.py       ← Pipeline LangChain complet
-```
+- Répond en français, en quatre phrases au plus, sur les forfaits, la recharge, l'activation de SIM et les démarches courantes.
+- Ne répond qu'à partir des informations retrouvées dans la base : le modèle a pour consigne de ne rien inventer et de ne pas citer d'autres opérateurs.
+- Renvoie vers le 1212 (service client) quand le contexte ne suffit pas, et propose de reformuler quand aucune information n'est trouvée.
+- Propose quatre questions d'exemple cliquables, garde l'historique de la conversation et permet de la réinitialiser.
+- Se lance avec une base SQLite recréée automatiquement à partir de fichiers CSV.
 
-## 🚀 Installation et lancement
+## Comment ça marche
 
-### 1. Cloner le projet
+1. **Documents** : deux fichiers CSV, `data/faq.csv` (12 questions-réponses) et `data/offres.csv` (10 forfaits avec prix, validité, description et code d'activation).
+2. **Index** : au premier démarrage, `init_db.py` les charge dans une base SQLite (`yas.db`), une table par fichier.
+3. **Question** : la question est découpée en mots-clés (les mots vides sont ignorés). Si elle parle de forfaits ou de prix, la table des offres est interrogée en premier ; sinon, ou en l'absence de résultat, on cherche dans la FAQ par correspondance de mots-clés (requêtes SQL `LIKE`). Il n'y a pas de recherche vectorielle.
+4. **Réponse** : les lignes retrouvées forment un court contexte, injecté dans un prompt avec la question. La chaîne LangChain appelle le modèle `llama-3.1-8b-instant` via l'API Groq (température 0,2) et affiche la réponse dans Streamlit.
+
+## Outils
+
+- Python 3.11
+- [Streamlit](https://streamlit.io) : interface de discussion
+- [LangChain](https://python.langchain.com) (`langchain-core`, `langchain-groq`) : prompt et chaîne d'appel au modèle
+- [Groq](https://groq.com), modèle `llama-3.1-8b-instant` : génération de la réponse
+- SQLite et pandas : base de connaissances
+
+## Lancer le projet
 
 ```bash
-git clone https://github.com/votre-username/yas_chatbot.git
-cd yas_chatbot
-```
-
-### 2. Créer un environnement virtuel
-
-```bash
+git clone https://github.com/magi22/yas_chat.git
+cd yas_chat
 python -m venv .venv
-source .venv/bin/activate        # Linux / macOS
-# ou
-.venv\Scripts\activate           # Windows
-```
-
-### 3. Installer les dépendances
-
-```bash
+source .venv/bin/activate        # Windows : .venv\Scripts\activate
 pip install -r requirements.txt
-```
-
-### 4. Configurer la clé API Gemini
-
-Créez un fichier `.env` à la racine du projet :
-
-```bash
-cp .env.example .env
-```
-
-Puis éditez `.env` et renseignez votre clé :
-
-```
-GOOGLE_API_KEY=votre_cle_api_gemini_ici
-```
-
-> 💡 Obtenez une clé gratuite sur [aistudio.google.com](https://aistudio.google.com/app/apikey)
-
-### 5. Initialiser la base de données
-
-```bash
-python init_db.py
-```
-
-Cette commande crée le fichier `yas.db` à partir des CSV dans `data/`.
-
-### 6. Lancer l'application
-
-```bash
 streamlit run app.py
 ```
 
-L'interface s'ouvre automatiquement sur `http://localhost:8501`.
+Une clé d'API Groq est nécessaire pour obtenir des réponses. Elle se fournit dans une variable nommée `GROQ_API_KEY`, soit dans la variable d'environnement du même nom, soit dans le fichier `.streamlit/secrets.toml` (ce fichier est ignoré par git ; `.streamlit/secrets.toml.example` sert de modèle de format). Ne la publiez jamais dans le dépôt.
 
----
+La base `yas.db` est créée automatiquement au premier lancement ; `python init_db.py` permet de la régénérer à la main. L'interface s'ouvre sur `http://localhost:8501`.
 
-## 🧪 Exemples de questions à tester
+## Structure
 
-| Catégorie   | Exemple de question |
-|-------------|---------------------|
-| FAQ         | "Comment recharger mon crédit ?" |
-| FAQ         | "Quel est le numéro du service client ?" |
-| Offres      | "Quels forfaits internet avez-vous à 1000 FCFA ?" |
-| Offres      | "Je cherche une offre mixte appels et data" |
-| Agences     | "Où se trouve l'agence Yas de Thiès ?" |
-| Agences     | "Quels sont les horaires de votre agence à Dakar ?" |
-| Procédures  | "Comment faire la portabilité ?" |
-| Procédures  | "J'ai perdu ma SIM, que faire ?" |
-| Hors sujet  | "Qui a gagné la CAN 2024 ?" |
-
----
-
-## 🛠️ Technologies utilisées
-
-| Composant      | Technologie               |
-|----------------|---------------------------|
-| Modèle LLM     | Gemini 2.0 Flash Lite     |
-| Orchestration  | LangChain 0.3             |
-| Base de données| SQLite (via Python stdlib)|
-| Interface      | Streamlit                 |
-| Données        | CSV → SQLite              |
-| Langage        | Python 3.11               |
-
-## 📊 Base de données
-
-La base SQLite contient 2 tables :
-
-- **faq** (12 entrées) — Questions fréquentes, agences et procédures regroupées par catégorie
-- **offres** (10 entrées) — Forfaits internet, voix et mixtes
-
-## 📝 Pourquoi cette approche ?
-
-Ce projet utilise une base **SQLite structurée** plutôt qu'un système RAG avec base vectorielle, pour plusieurs raisons :
-
-- ✅ **Contrôle total** des réponses : les données sont structurées et vérifiables
-- ✅ **Pas d'hallucinations** : le LLM ne génère que depuis le contexte fourni
-- ✅ **Refus automatique** des questions hors périmètre Yas
-- ✅ **Déploiement simple** : API cloud, pas de modèle local (Ollama)
-- ✅ **Facile à expliquer** : pipeline clair en 4 étapes
-
-## ☁️ Déploiement sur Streamlit Community Cloud
-
-1. Pousser le dépôt sur GitHub (en excluant `.env` et `yas.db` via `.gitignore`).
-2. Sur [share.streamlit.io](https://share.streamlit.io), créer une nouvelle app pointant vers `app.py`.
-3. Dans **Settings → Secrets**, ajouter :
-
-```toml
-GOOGLE_API_KEY = "votre_cle_api_gemini_ici"
+```
+app.py              interface Streamlit (historique, exemples, réinitialisation)
+init_db.py          création de la base SQLite depuis les CSV
+requirements.txt    dépendances Python
+data/
+  faq.csv           questions fréquentes
+  offres.csv        forfaits
+src/
+  config.py         clé, modèle et chemin de la base
+  prompts.py        consigne donnée au modèle
+  database.py       recherche par mots-clés dans SQLite
+  chains.py         choix du contexte et chaîne LangChain
+.streamlit/         thème et modèle de secrets
+.devcontainer/      configuration de conteneur de développement
 ```
 
-> Streamlit Cloud expose automatiquement ces secrets comme variables d'environnement, compatibles avec `os.getenv("GOOGLE_API_KEY")` dans `config.py`.
+<details>
+<summary>English</summary>
 
-4. La base `yas.db` est générée au démarrage : ajouter dans `app.py` ou via un `@st.cache_resource` si nécessaire, ou lancer `init_db.py` en amont.
+**Customer-service assistant for a Senegalese telecom operator** (a project built around Yas Sénégal's customer service, not an official product). A Streamlit chat answers questions about data plans, top-ups, SIM activation and agencies, strictly from a small knowledge base.
+
+How it works: two CSV files (12 FAQ entries, 10 plans) are loaded into SQLite; the question is reduced to keywords and matched with SQL `LIKE` queries (plans first for price/plan questions, then the FAQ; no vector search); the retrieved rows are injected into a prompt and a LangChain chain calls `llama-3.1-8b-instant` through the Groq API. The model is told to answer only from the context, in four sentences at most, and to point to the 1212 helpline otherwise.
+
+Stack: Python 3.11, Streamlit, LangChain, Groq, SQLite, pandas.
+
+Run: `pip install -r requirements.txt`, provide a Groq API key as `GROQ_API_KEY` (environment variable or `.streamlit/secrets.toml`), then `streamlit run app.py`.
+
+</details>
 
 ---
 
-## 🤝 Contribution
-
-Les données dans `data/*.csv` peuvent être enrichies librement pour améliorer la couverture du chatbot.
+Projet de Mario-Giovani ADUAYI-AKUE (Phlorisse) — [GitHub](https://github.com/magi22) · [LinkedIn](https://www.linkedin.com/in/phlorisse)
