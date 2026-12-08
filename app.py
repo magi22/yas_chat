@@ -36,7 +36,7 @@ examples = [
 for i, ex in enumerate(examples):
     col = col1 if i % 2 == 0 else col2
     with col:
-        if st.button(ex, use_container_width=True, key=f"ex_{i}"):
+        if st.button(ex, width="stretch", key=f"ex_{i}"):
             st.session_state.pending = ex
 
 st.markdown("---")
@@ -71,7 +71,7 @@ if question:
 st.markdown("---")
 col1, col2, col3 = st.columns([2, 1, 2])
 with col2:
-    if st.button("🔄 Réinitialiser", use_container_width=True):
+    if st.button("🔄 Réinitialiser", width="stretch"):
         st.session_state.messages = [{"role": "assistant", "content": WELCOME}]
         st.rerun()
 
